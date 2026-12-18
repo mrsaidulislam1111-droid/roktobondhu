@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -19,12 +18,14 @@ input,select{width:100%;padding:11px;border:1px solid var(--b);border-radius:10p
 <h1>🩸 রক্তবন্ধু</h1><p class="s">একটি রক্ত, একটি জীবন।</p>
 
 <div id="login" class="c">
-<b>ফোন নম্বর যাচাই করুন</b>
-<div id="s1"><label>মোবাইল নম্বর</label><input id="ph" type="tel" placeholder="01XXXXXXXXX">
-<button class="btn" id="sendbtn" onclick="sendOtp()">OTP পাঠান</button></div>
-<div id="s2" class="h"><label>SMS-এ আসা ৬ সংখ্যার কোড</label><input id="otp" inputmode="numeric" maxlength="6">
-<button class="btn" onclick="verify()">যাচাই করুন</button></div>
-<div id="lm" class="m" style="margin-top:8px"></div><div id="rc"></div>
+<b>লগইন করুন</b>
+<button class="btn" onclick="gLogin()">Google দিয়ে লগইন</button>
+<div class="m" style="text-align:center;margin-top:14px">অথবা ইমেইল দিয়ে</div>
+<label>ইমেইল</label><input id="em" type="email" autocomplete="email">
+<label>পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label><input id="pw" type="password" autocomplete="current-password">
+<div class="acts"><button class="btn" onclick="emLogin()">লগইন</button><button class="btn a" onclick="emSignup()">নতুন অ্যাকাউন্ট</button></div>
+<button class="btn a" onclick="resetPw()">পাসওয়ার্ড ভুলে গেছেন?</button>
+<div id="lm" class="m" style="margin-top:8px"></div>
 </div>
 
 <div id="app" class="h">
@@ -34,7 +35,8 @@ input,select{width:100%;padding:11px;border:1px solid var(--b);border-radius:10p
 <label>এলাকা</label><input id="fa" oninput="list()" placeholder="যেমন: মিরপুর"></div><div id="out"></div></div>
 
 <div id="p1" class="h"><div class="c"><div id="mine" class="m"></div>
-<label>নাম</label><input id="rn"><label>রক্তের গ্রুপ</label><select id="rg"></select>
+<label>নাম</label><input id="rn"><label>মোবাইল নম্বর</label><input id="rp" type="tel" placeholder="01XXXXXXXXX">
+<label>রক্তের গ্রুপ</label><select id="rg"></select>
 <label>এলাকা</label><input id="ra"><label>শেষ রক্তদানের তারিখ (না দিলে খালি)</label><input id="rd" type="date">
 <button class="btn" onclick="reg()">জমা দিন</button><div id="rm" class="m" style="margin-top:8px"></div>
 <button class="btn a" onclick="auth.signOut()">লগআউট</button></div></div>
@@ -47,20 +49,47 @@ input,select{width:100%;padding:11px;border:1px solid var(--b);border-radius:10p
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyDVoX51VkL_xWgWnvZbvVZPDInTAGQeHMI",authDomain:"roktobondhu-29551.firebaseapp.com",projectId:"roktobondhu-29551",storageBucket:"roktobondhu-29551.firebasestorage.app",messagingSenderId:"237967831346",appId:"1:237967831346:web:7ee57e507671c02d20672b"});
-var ADMIN="+8801791878491",auth=firebase.auth(),db=firebase.firestore(),conf,me,isAdmin=false;
+/* এখানে নিজের অ্যাডমিন Gmail ঠিকানা লিখুন (ছোট হাতের অক্ষরে) */
+var ADMIN_EMAIL="YOUR_GMAIL@gmail.com",auth=firebase.auth(),db=firebase.firestore(),me,isAdmin=false;
 var G=["A+","A-","B+","B-","O+","O-","AB+","AB-"];
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 ['fg','rg'].forEach(function(id){$(id).innerHTML=(id=='fg'?'<option value="">সব গ্রুপ</option>':'')+G.map(function(g){return'<option>'+g+'</option>'}).join('')});
-var rv=new firebase.auth.RecaptchaVerifier('rc',{size:'invisible'});
-function sendOtp(){var p=$('ph').value.trim();if(!/^01\d{9}$/.test(p)){$('lm').textContent='সঠিক ১১ সংখ্যার নম্বর দিন';return}
-$('lm').textContent='পাঠানো হচ্ছে...';
-auth.signInWithPhoneNumber('+88'+p,rv).then(function(c){conf=c;$('s1').classList.add('h');$('s2').classList.remove('h');$('lm').textContent='কোড পাঠানো হয়েছে'})
-.catch(function(e){$('lm').textContent='সমস্যা: '+e.code})}
-function verify(){conf.confirm($('otp').value.trim()).catch(function(){$('lm').textContent='কোড ভুল, আবার দিন'})}
+
+function errMsg(e){var m={
+'auth/invalid-email':'ইমেইল ঠিক নয়',
+'auth/missing-password':'পাসওয়ার্ড দিন',
+'auth/weak-password':'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন',
+'auth/email-already-in-use':'এই ইমেইলে অ্যাকাউন্ট আছে, লগইন করুন',
+'auth/invalid-credential':'ইমেইল বা পাসওয়ার্ড ভুল',
+'auth/wrong-password':'পাসওয়ার্ড ভুল',
+'auth/user-not-found':'এই ইমেইলে অ্যাকাউন্ট নেই',
+'auth/too-many-requests':'অনেকবার চেষ্টা হয়েছে, একটু পরে আবার দিন',
+'auth/popup-closed-by-user':'লগইন বাতিল হয়েছে',
+'auth/cancelled-popup-request':'লগইন বাতিল হয়েছে',
+'auth/unauthorized-domain':'এই ডোমেইন Firebase-এ অনুমোদিত নয়',
+'auth/operation-not-allowed':'এই লগইন পদ্ধতি Firebase-এ চালু নেই',
+'auth/network-request-failed':'ইন্টারনেট সংযোগ চেক করুন'};
+return m[e.code]||('সমস্যা: '+e.code)}
+function fail(e){$('lm').textContent=errMsg(e)}
+
+function gLogin(){$('lm').textContent='';
+var p=new firebase.auth.GoogleAuthProvider();
+auth.signInWithPopup(p).catch(function(e){
+ if(e.code=='auth/popup-blocked'){auth.signInWithRedirect(p)}else fail(e)})}
+function emLogin(){$('lm').textContent='';
+var e=$('em').value.trim(),p=$('pw').value;if(!e||!p){$('lm').textContent='ইমেইল ও পাসওয়ার্ড দিন';return}
+auth.signInWithEmailAndPassword(e,p).catch(fail)}
+function emSignup(){$('lm').textContent='';
+var e=$('em').value.trim(),p=$('pw').value;if(!e||!p){$('lm').textContent='ইমেইল ও পাসওয়ার্ড দিন';return}
+auth.createUserWithEmailAndPassword(e,p).catch(fail)}
+function resetPw(){var e=$('em').value.trim();if(!e){$('lm').textContent='আগে ইমেইল ঘরে ইমেইল লিখুন';return}
+auth.sendPasswordResetEmail(e).then(function(){$('lm').textContent='পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে (স্প্যামও দেখুন)'}).catch(fail)}
+
 auth.onAuthStateChanged(function(u){me=u;
 $('login').classList.toggle('h',!!u);$('app').classList.toggle('h',!u);
-if(u){isAdmin=u.phoneNumber===ADMIN;$('t2').classList.toggle('h',!isAdmin);list();mine();if(isAdmin)pending()}});
+if(u){isAdmin=!!u.email&&u.emailVerified&&u.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+$('t2').classList.toggle('h',!isAdmin);list();mine();if(isAdmin)pending()}else{tab(0)}});
 function tab(i){[0,1,2].forEach(function(k){$('p'+k).classList.toggle('h',k!=i);$('t'+k).classList.toggle('on',k==i)})}
 function elig(d){if(!d)return[1,'✔ রক্ত দিতে পারবেন'];var n=(Date.now()-new Date(d))/864e5;return n>=120?[1,'✔ রক্ত দিতে পারবেন']:[0,'⏳ আরও '+Math.ceil(120-n)+' দিন পর']}
 function list(){db.collection('donors').where('status','==','approved').get().then(function(s){
@@ -70,10 +99,12 @@ s.docs.map(function(x){return x.data()}).filter(function(x){return(!g||x.g==g)&&
 h+='<div class="c"><div class="row"><div class="bg">'+esc(x.g)+'</div><div><b>'+esc(x.n)+'</b><div class="m">📍 '+esc(x.a)+'</div><div class="'+(e[0]?'ok':'no')+' m">'+e[1]+'</div></div></div><div class="acts"><a class="btn" href="tel:'+esc(x.phone)+'">📞 কল</a><a class="btn a" href="sms:'+esc(x.phone)+'">💬 SMS</a></div></div>'});
 $('out').innerHTML=h||'<div class="m" style="text-align:center;padding:20px">কোনো দাতা পাওয়া যায়নি</div>'})}
 function mine(){db.collection('donors').doc(me.uid).get().then(function(d){if(!d.exists){$('mine').textContent='আপনি এখনো দাতা তালিকায় নেই।';return}
-var x=d.data();$('rn').value=x.n;$('rg').value=x.g;$('ra').value=x.a;$('rd').value=x.d||'';
+var x=d.data();$('rn').value=x.n;$('rg').value=x.g;$('ra').value=x.a;$('rd').value=x.d||'';$('rp').value=(x.phone||'').replace('+88','');
 $('mine').textContent=x.status=='approved'?'✔ আপনি অনুমোদিত দাতা':'⏳ অ্যাডমিনের অনুমোদনের অপেক্ষায়'})}
-function reg(){var n=$('rn').value.trim(),a=$('ra').value.trim();if(!n||!a){$('rm').textContent='নাম ও এলাকা দিন';return}
-db.collection('donors').doc(me.uid).set({n:n,g:$('rg').value,a:a,d:$('rd').value,phone:me.phoneNumber,status:'pending',uid:me.uid})
+function reg(){var n=$('rn').value.trim(),a=$('ra').value.trim(),p=$('rp').value.trim();
+if(!n||!a){$('rm').textContent='নাম ও এলাকা দিন';return}
+if(!/^01\d{9}$/.test(p)){$('rm').textContent='সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন';return}
+db.collection('donors').doc(me.uid).set({n:n,g:$('rg').value,a:a,d:$('rd').value,phone:'+88'+p,status:'pending',uid:me.uid})
 .then(function(){$('rm').textContent='জমা হয়েছে। অ্যাডমিন অনুমোদন দিলে তালিকায় আসবেন।';mine()}).catch(function(e){$('rm').textContent='সমস্যা: '+e.code})}
 function pending(){db.collection('donors').where('status','==','pending').get().then(function(s){var h='';
 s.docs.forEach(function(d){var x=d.data();h+='<div class="c"><b>'+esc(x.n)+'</b> ('+esc(x.g)+')<div class="m">📍 '+esc(x.a)+' · '+esc(x.phone)+'</div><div class="acts"><button class="btn" onclick="act(\''+d.id+'\',1)">অনুমোদন</button><button class="btn a" onclick="act(\''+d.id+'\',0)">বাতিল</button></div></div>'});
